@@ -9,3 +9,5 @@ AWS ECR에서 Docker 이미지를 사용하는 것이 표준이고 가장 좋은
 3. eclipse-temurin:17-jre-alpine - Eclipse Foundation의 OpenJDK
 
 # 멀티모듈 Dockerfile 생성
+
+## ECR 빌드 및 푸시 스크립트
