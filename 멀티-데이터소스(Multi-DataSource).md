@@ -163,3 +163,76 @@ chatTransactionManager | 트랜잭션 관리
 <mark>**JPA의 `@OneToMany`, `@ManyToOne` 같은 연관관계는 하나의 데이터 소스(Datasource)와 하나의 트랜잭션 내에서 동작**</mark>하는 것을 가정합니다. `User`를 조회하는 `EntityManager`는 UserDB에만 연결되어 있으므로, `chatRooms` 필드를 로딩하려고 할 때 `ChatDB`에 있는 `ChatRoomUser` 테이블을 찾을 수 없어 오류가 발생합니다.
 
 그러므로, 저는 **"애플리케이션 단에서 조합"**해서 해결할 예정입니다.
+
+<br/>
+
+---
+
+<br/>
+
+# JPA에서 `@Transient`를 사용하는 이유
+`@Transient` 어노테이션을 사용하는 이유는 JPA(ORM 프레임워크)에게는 정보를 숨기면서, 개발자가 사용하는 애플리케이션 코드(객체) 세상에서는 그 필드를 계속 사용하고 싶기 때문입니다.
+
+## `@Transient`를 쓰지 않는 경우
+```java
+// UserService.java
+public UserProfileDto getUserProfile(Long userId) {
+    // 1. UserDB에서 User 정보 조회
+    User user = userRepository.findById(userId)
+        .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+     
+    // 2. ChatDB에서 이 유저가 속한 채팅방 정보 조회
+    List<ChatRoomUser> chatRoomUsers = chatRoomUserRepository.findByUserId(userId); // 별도의 Repository 사용
+     
+    // 3. DTO를 만들어서 두 정보를 합쳐서 반환
+    UserProfileDto dto = new UserProfileDto();
+    dto.setUserId(user.getId());
+    dto.setUsername(user.getName());
+    dto.setChatRooms(convertChatRoomUserToDto(chatRoomUsers)); // DTO 변환
+    
+    return dto;
+}
+```
+
+## `@Transient`를 사용해서 필드를 남겨두는 경우
+```java
+// User.java
+@Entity
+public class User {
+    // ... DB에 매핑되는 다른 필드들 ...
+
+    @Transient
+    private List<ChatRoomUser> chatRooms; // JPA는 이 필드를 무시함
+
+    // Getter, Setter...
+}
+```
+
+그리고 UserService의 로직을 이렇게 구성할 수 있습니다.
+```java
+// UserService.java
+public UserProfileDto getUserProfile(Long userId) {
+    // 1. UserDB에서 User 정보 조회
+    User user = userRepository.findById(userId)
+        .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+
+    // 2. ChatDB에서 채팅방 정보 조회
+    List<ChatRoomUser> chatRoomUsers = chatRoomUserRepository.findByUserId(userId);
+
+    // 3. 조회한 정보를 User 객체에 채워넣음
+    user.setChatRooms(chatRoomUsers); // <-- 이 부분이 핵심입니다.
+
+    // 4. 이제 'user' 객체는 완전한 정보를 가짐. 이 객체를 DTO로 변환하거나 다른 로직에 전달
+    return convertUserToDto(user);
+}
+```
+
+## @Transient를 사용하는 이유 (장점)
+1. 객체지향적 모델링 유지: 비록 데이터는 다른 DB에 있지만, 애플리케이션의 논리적 모델 관점에서는 User가 ChatRoom 목록을 가지는 것이 자연스럽습니다. @Transient를 통해 이 논리적 관계를 객체 모델에 표현할 수 있습니다. user 객체 하나만으로 해당 유저의 모든 정보를 표현하는 '완전한' 객체를 만들 수 있습니다.
+
+2. 데이터 전달의 편의성: 여러 데이터를 DTO로 변환하거나 다른 서비스 계층으로 전달할 때, user 객체와 chatRoomUsers 리스트를 각각 따로 들고 다니는 것보다, 모든 정보가 채워진 user 객체 하나만 전달하는 것이 훨씬 깔끔하고 편리합니다.
+
+3. 명시적인 의사소통: @Transient는 다른 개발자에게 "이 필드는 우리 User 모델의 일부이지만, 데이터베이스의 users 테이블 컬럼에는 저장되지 않는 필드야"라는 의도를 명확하게 전달하는 주석과 같은 역할을 합니다.
+
+결론적으로, `@Transient` 사용은 객체지향 설계를 유지하고, 데이터를 다루는 코드의 편의성과 가독성을 높이기 위한 선택입니다.  
+애플리케이션의 규모가 커지고 객체 모델의 역할이 중요해질수록 `@Transient`를 활용하는 것이 더 나은 설계가 될 수 있습니다.
