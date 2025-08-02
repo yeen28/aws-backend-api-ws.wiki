@@ -154,3 +154,12 @@ chatDataSource | 실제 DB 커넥션을 담당
 chatEntityManagerFactory | JPA가 사용할 엔티티 매니저 팩토리 생성
 chatTransactionManager | 트랜잭션 관리
 @EnableJpaRepositories | 위 설정들과 연결하여 레포지토리 구성
+
+---
+
+# JPA 사용할 때 주의할 점!
+이 프로젝트에서는 User DB와 Group DB가 각각 다른 서버에 존재합니다. 즉, User Entity와 Group Entity가 물리적으로 분리된 DB에 저장됩니다. 그리고 한 명의 user는 여러 개의 group에 존재할 수 있습니다.
+
+<mark>**JPA의 `@OneToMany`, `@ManyToOne` 같은 연관관계는 하나의 데이터 소스(Datasource)와 하나의 트랜잭션 내에서 동작**</mark>하는 것을 가정합니다. `User`를 조회하는 `EntityManager`는 UserDB에만 연결되어 있으므로, `chatRooms` 필드를 로딩하려고 할 때 `ChatDB`에 있는 `ChatRoomUser` 테이블을 찾을 수 없어 오류가 발생합니다.
+
+그러므로, 저는 **"애플리케이션 단에서 조합"**해서 해결할 예정입니다.
