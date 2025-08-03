@@ -46,3 +46,16 @@ for MODULE in "${MODULES[@]}"; do
     echo "${MODULE} pushed successfully!"
 done
 ```
+
+<br/>
+
+---
+
+<br/>
+
+# 트러블슈팅
+## Mac에서 Docker image 생성하는데 `openjdk:17-jdk-alpine: failed to resolve source metadata for docker.io/library/openjdk:17-jdk-alpine: no match for platform in manifest: not found` 오류 발생
+
+> 참고:
+> - https://www.reddit.com/r/docker/comments/1g69dwm/error_loading_metadata_for_openjdk17jdkalpine_in/
+> - https://mystudylog.tistory.com/118
