@@ -15,3 +15,6 @@ DynamoDB는 하루에 10조 개 이상의 요청을 처리할 수 있고, 초당
 docker pull amazon/dynamodb-local
 docker run -p 8000:8000 amazon/dynamodb-local -jar DynamoDBLocal.jar -inMemory -sharedDb
 ```
+> 혹시라도 docker image를 사용하는데 오류가 발생한다면 다음 글을 참고하시길 바랍니다.  
+> https://github.com/yeen28/aws-websocket/wiki/docker-image-pull%ED%95%A0-%EB%95%8C-%EC%98%A4%EB%A5%98-%EB%B0%9C%EC%83%9D-(failed-to-verify-certificate:-x509)
+
