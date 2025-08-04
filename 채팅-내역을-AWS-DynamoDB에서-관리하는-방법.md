@@ -8,3 +8,10 @@ DynamoDB는 하루에 10조 개 이상의 요청을 처리할 수 있고, 초당
 > https://aws.amazon.com/ko/dynamodb/
 
 우선, DynamoDB를 로컬에서 사용하기 위해서는 [aws cli](https://aws.amazon.com/ko/cli/)와 [DynamoDB Docker image](https://hub.docker.com/r/amazon/dynamodb-local/)를 설치해야 합니다.
+
+> 저는 mac + multipass 환경에서 DynamoDB 도커를 실행시켰습니다.
+
+```bash
+docker pull amazon/dynamodb-local
+docker run -p 8000:8000 amazon/dynamodb-local -jar DynamoDBLocal.jar -inMemory -sharedDb
+```
