@@ -77,3 +77,125 @@ Boolean isImportant = item.get(&quot;isImportant&quot;).bool(); // 불리언 가
 
 <br/>
 
+---
+
+<br/>
+
+Java 애플리케이션에서 AWS DynamoDB를 사용할 때 **IAM 역할 기반 인증**을 사용하는 것이 보안과 운영 측면에서 매우 중요합니다.
+
+## ✅ 1. IAM 역할을 사용하는 것을 권장하는 이유
+
+### 💡 이유 1: **보안상 안전**
+
+* `accessKeyId`와 `secretAccessKey`는 **노출되면 누구나 해당 AWS 계정 자원에 접근**할 수 있습니다.
+* 특히 GitHub, 로그, 환경변수, S3 등에 유출되기 쉽습니다.
+* 반면, IAM 역할은 **키를 직접 다루지 않으며**, AWS 내부에서 임시 자격증명을 자동으로 발급받습니다.
+
+### 💡 이유 2: **자격증명 자동 회전**
+
+* IAM 역할을 사용하면 AWS가 **주기적으로 임시 토큰을 자동으로 회전**합니다.
+  (보통 1시간 주기로 갱신)
+* 따라서 키 만료, 키 회전 등 관리를 직접 하지 않아도 됩니다.
+
+### 💡 이유 3: **환경에 따라 자동 적용**
+
+* EC2, ECS, EKS, Lambda, Fargate 등에서 애플리케이션이 실행 중이라면,
+  해당 인스턴스에 연결된 IAM 역할이 자동으로 적용됩니다.
+
+### 💡 이유 4: **원칙 기반 접근 제어 (Least Privilege)**
+
+* 각 애플리케이션이 꼭 필요한 리소스에만 접근하도록 세밀하게 권한을 제한할 수 있습니다.
+
+---
+
+## ✅ 2. IAM 역할 기반 구성 방법 (Java + SpringBoot)
+
+### 🎯 목표
+
+SpringBoot 애플리케이션에서 AWS SDK를 통해 **accessKey 없이 IAM 역할로 DynamoDB를 사용**하도록 구성
+
+---
+
+### ✅ (1) AWS 측 구성
+
+#### 🔹 A. IAM Role 생성
+
+* `IAM > 역할(Role) > 역할 생성`에서
+* **신뢰할 수 있는 엔터티**:
+
+  * EC2/ECS/EKS 환경이면 해당 서비스 선택
+* **권한 정책 추가**:
+
+  * 예시: `AmazonDynamoDBFullAccess` 또는 최소 권한 정책
+
+```json
+{
+  "Effect": "Allow",
+  "Action": [
+    "dynamodb:GetItem",
+    "dynamodb:PutItem",
+    "dynamodb:UpdateItem",
+    "dynamodb:DeleteItem",
+    "dynamodb:Query",
+    "dynamodb:Scan"
+  ],
+  "Resource": "arn:aws:dynamodb:ap-northeast-2:123456789012:table/YourTableName"
+}
+```
+
+#### 🔹 B. EKS 환경이라면?
+
+* `IRSA(IAM Roles for Service Accounts)`를 사용해야 합니다.
+* 즉, Kubernetes `ServiceAccount`에 IAM 역할을 연결해야 합니다.
+
+→ 원하시면 IRSA 설정도 따로 안내드릴게요.
+
+---
+
+### ✅ (2) Java 코드 및 설정
+
+#### 🔹 A. `application.yml`이나 `application.properties`에서 **키 설정 생략**
+
+```yaml
+cloud:
+  aws:
+    credentials:
+      access-key:  # 생략
+      secret-key:  # 생략
+    region:
+      static: ap-northeast-2
+```
+
+또는 아예 `cloud.aws.credentials` 섹션 자체를 제거해도 됩니다.
+
+#### 🔹 B. AWS SDK가 자동으로 IAM 역할 사용
+
+아래처럼 AWS SDK 기본 클라이언트를 생성하면,
+IAM 역할이 자동 적용되어 인증됩니다.
+
+```java
+AmazonDynamoDB dynamoDBClient = AmazonDynamoDBClientBuilder.standard()
+    .withRegion(Regions.AP_NORTHEAST_2)
+    .build();
+```
+
+→ 따로 accessKey/secretKey를 명시하지 않아도 됩니다.
+→ **EC2, ECS, EKS 등에서 실행 중인 애플리케이션이라면 자동으로 IAM Role을 사용합니다.**
+
+---
+
+### 🔒 보안 요약
+
+| 방식                  | 보안 수준 | 특징                         |
+| ------------------- | ----- | -------------------------- |
+| accessKey/secretKey | ❌ 위험  | 키 유출 시 계정 위협               |
+| IAM Role            | ✅ 안전  | 키 저장 불필요, 자동 갱신, 리소스 제한 가능 |
+
+---
+
+## ✅ 결론
+
+* **accessKey/secretKey는 가급적 사용하지 마세요**.
+* 운영환경 (EKS/EC2 등)에서는 **IAM 역할 기반 인증**을 사용하는 것이 **보안과 유지보수 모두에 유리**합니다.
+* Java SDK나 Spring Cloud AWS는 **IAM 역할을 자동으로 감지하고 사용**합니다.
+
