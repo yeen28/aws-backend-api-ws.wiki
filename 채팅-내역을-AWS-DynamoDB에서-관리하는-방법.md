@@ -279,3 +279,64 @@ public ChatMessage findOneByClubIdAndMessageId(long clubId, String messageId) {
 * 본문 키워드 검색(Scan 방식)
   세 가지를 바로 쓸 수 있는 `ChatMessageRepository` 완성 코드를 작성해드릴 수 있습니다.
   그렇게 하면 API에서 그대로 호출 가능하게 됩니다.
+
+---
+
+## 1. 현재 구조에서 messageId의 생성 흐름
+
+* BE에서 메시지를 저장할 때:
+
+  ```java
+  messageId = String.format("%s#%s", Instant.now().toString(), UUID.randomUUID())
+  ```
+
+  이 값은 FE가 알 방법이 없습니다. (FE는 messageId를 직접 생성하지 않음)
+* 따라서 BE → FE로 메시지 응답을 내려줄 때 **messageId 포함**을 반드시 해줘야 합니다.
+* FE는 그 messageId를 채팅 리스트나 히스토리에 같이 저장해두면 됩니다.
+
+---
+
+## 2. FE에서 messageId 전달 가능한 시나리오
+
+1. **실시간 채팅(WebSocket)**
+
+   * BE에서 메시지를 저장하고 → 저장된 메시지를 `messageId` 포함해서 WebSocket 이벤트로 FE에 브로드캐스트.
+   * FE는 이 messageId를 메시지 객체에 저장.
+   * 단건 조회 시 API 호출에 포함.
+
+2. **채팅 히스토리 API**
+
+   * `/clubs/{clubId}/messages` 호출 시 응답 JSON에 messageId를 포함.
+   * FE는 이걸 UI에 숨겨서 보관하거나 필요 시 전달.
+
+---
+
+## 3. FE에서 messageId를 전달 못 하는 경우
+
+* messageId가 FE 쪽에서 전혀 내려오지 않으면, FE는 알 수 없습니다.
+* 이 경우 단건 조회는 **메시지 본문 + 작성 시간 + 작성자** 등을 조합해서 찾는 수밖에 없지만,
+  DynamoDB에서는 이게 비효율적(Scan 필요)입니다.
+
+---
+
+## 4. 추천
+
+* BE 저장 로직 → messageId 생성 후 **저장 + 응답**.
+* 모든 메시지 객체에 `messageId` 포함해서 FE에 내려줌.
+* FE가 이를 로컬 상태나 DB에 저장해두고, 단건 조회 API 호출 시 그대로 전달.
+
+---
+
+💡 결론
+**FE가 messageId를 전달 가능하게 하려면, messageId를 메시지 생성 시점에 BE에서 FE로 내려줘야 합니다.**
+이걸 안 하면 FE는 messageId를 절대 알 수 없습니다.
+
+---
+
+원하면 제가 현재 `ChatMessage` 저장 로직에
+
+* messageId 생성
+* API 응답에 포함
+* WebSocket 브로드캐스트 시 포함
+  까지 붙여서 FE가 자동으로 받을 수 있게 설계안을 그려드릴까요?
+  그렇게 하면 FE가 messageId 기반 단건 조회를 바로 할 수 있습니다.
