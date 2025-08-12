@@ -199,3 +199,83 @@ AmazonDynamoDB dynamoDBClient = AmazonDynamoDBClientBuilder.standard()
 * 운영환경 (EKS/EC2 등)에서는 **IAM 역할 기반 인증**을 사용하는 것이 **보안과 유지보수 모두에 유리**합니다.
 * Java SDK나 Spring Cloud AWS는 **IAM 역할을 자동으로 감지하고 사용**합니다.
 
+---
+
+<br/>
+
+# Sort Key로 messageId를 쓰는 것에 대한 생각
+
+* **장점**
+
+  1. `messageId`가 `Instant.now()`(시간) + UUID로 구성되어 있으니 **시간순 정렬**이 자동으로 됩니다.
+  2. 같은 클럽 ID(PartitionKey) 안에서 채팅 메시지를 **시간순 조회**하는 경우 DynamoDB에서 바로 `Query` 가능.
+  3. 중복 방지를 위해 UUID를 붙여서 Unique 보장.
+
+* **주의할 점**
+
+  1. DynamoDB Sort Key는 문자열 기준으로 정렬합니다. ISO-8601 포맷(`Instant.toString()` = `2025-08-12T06:35:14Z`)은 문자열 정렬 시 시간 순서와 동일하므로 적합.
+  2. 단일 메시지를 조회하려면 **PK + SK** 조합이 필요하므로, messageId만으로는 조회 불가 → clubId(PartitionKey)도 같이 알아야 함.
+
+     * 예: `QueryConditional.keyEqualTo(k -> k.partitionValue(clubId).sortValue(messageId))`
+  3. messageId에 시간 + UUID를 쓰는 방식은 **페이지네이션**과 시간 범위 조회(`begins_with` / `between`)에도 좋음.
+
+# 메시지 단 건 조회
+
+DynamoDB에서 **단일 레코드 조회**의 Best Practice:
+* PartitionKey + SortKey 모두 지정 (`GetItem`) → 가장 빠름.
+* 따라서 단건 조회는 `clubId`와 `messageId` 둘 다 알고 있어야 합니다.
+
+```java
+public ChatMessage findOneByClubIdAndMessageId(long clubId, String messageId) {
+    DynamoDbTable<ChatMessage> table =
+            enhancedClient.table(TABLE_NAME, TableSchema.fromBean(ChatMessage.class));
+
+    return table.getItem(r -> r
+            .key(k -> k.partitionValue(clubId).sortValue(messageId))
+    );
+}
+```
+
+# 메시지 내용 단어 검색
+
+여기서 중요한 점:
+* DynamoDB는 기본적으로 **부분 문자열 검색**이나 **전방 일치 외의 LIKE 검색**을 지원하지 않습니다.
+* `begins_with`는 지원하지만, 메시지 본문은 보통 길고 다양해서 효과 제한적.
+* 전체 텍스트 검색하려면 **DynamoDB Streams + OpenSearch**(또는 Elasticsearch) 조합을 쓰는 게 일반적입니다.
+
+## 구현 방안
+1. **간단한 방법 (비효율적, 소규모 데이터만)**
+
+   * `Scan` + `contains()` 조건 필터
+   * 단점: 파티션 전부 읽어야 하므로 큰 테이블에서 비싸고 느림.
+
+   ```java
+   public List<ChatMessage> searchMessagesByContent(String keyword) {
+       DynamoDbTable<ChatMessage> table =
+               enhancedClient.table(TABLE_NAME, TableSchema.fromBean(ChatMessage.class));
+
+       return table.scan(r -> r
+               .filterExpression("contains(message, :keyword)")
+               .expressionValues(Map.of(":keyword", AttributeValue.fromS(keyword)))
+       ).items().stream().toList();
+   }
+   ```
+
+2. **실무 권장 방법**
+   * DynamoDB Streams로 메시지 삽입/수정 이벤트를 캡처
+   * OpenSearch에 색인
+   * OpenSearch에서 전문 검색(full-text search) 수행
+   * 장점: 빠르고 유연한 검색 가능, 대량 데이터에서도 확장성 유지.
+
+# 내 생각 정리
+* SortKey로 `messageId`(시간+UUID) 쓰는 건 현재 요구사항에 **아주 적합**합니다.
+* 단건 조회 → **PK+SK 조합**으로 `GetItem` 쓰는 게 맞습니다.
+* 메시지 본문 키워드 검색은 DynamoDB 단독으로는 한계가 크고, **OpenSearch 연계**를 추천합니다.
+  개발 초기에는 `Scan + contains()`로 시작하고, 데이터가 커지면 OpenSearch로 이전하는 식이 현실적입니다.
+
+원하시면 지금 구조를 기반으로
+* PK+SK 단건 조회 메서드
+* PK 기준 전체 메시지 조회 (시간순 정렬)
+* 본문 키워드 검색(Scan 방식)
+  세 가지를 바로 쓸 수 있는 `ChatMessageRepository` 완성 코드를 작성해드릴 수 있습니다.
+  그렇게 하면 API에서 그대로 호출 가능하게 됩니다.
