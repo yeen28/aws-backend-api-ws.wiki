@@ -56,3 +56,9 @@ Github에 올리지 못하는 Secret key 정보가 있고 env.yaml 파일에서 
 
 이를 해결하기 위해 Secrets를 활용하여 Actions 실행 시에만 env.yaml 파일의 내용이 채워지도록 설정해주어야 합니다.
 
+
+---
+
+# DockerHub에 Image Push하기
+
+![image](image/img-01.png)
