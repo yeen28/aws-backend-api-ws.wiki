@@ -61,6 +61,12 @@ Github에 올리지 못하는 Secret key 정보가 있고 env.yaml 파일에서 
 
 # DockerHub에 Image Push하기
 
+https://github.com/yeen28/aws-backend-api-ws/blob/release-v0.1/.github/workflows/ci-and-image-push.yml
+
+GitHub에 Commit을 수행하면 GitHub Action에서 자동으로 Gradle Build가 진행되고 Docker Image를 만든 뒤 DockerHub에 push합니다.  
+DockerHub의 username과 token은 Github의 Secret에 등록하여 보안을 유지합니다.
+
 ![image](image/img-01.png)
 
+Github Action에서 Docker Image를 push한 뒤 DockerHub에 Image가 정상적으로 업로드된 것을 확인할 수 있습니다.
 ![image](image/img-02.png)
