@@ -62,3 +62,5 @@ Github에 올리지 못하는 Secret key 정보가 있고 env.yaml 파일에서 
 # DockerHub에 Image Push하기
 
 ![image](image/img-01.png)
+
+![image](image/img-02.png)
