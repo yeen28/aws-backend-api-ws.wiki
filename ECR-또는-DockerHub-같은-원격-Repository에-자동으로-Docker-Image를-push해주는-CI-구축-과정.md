@@ -1,4 +1,6 @@
-# workflow 구조
+# ECR에 자동으로 이미지 생성해주는 CI 구축 과정
+
+## workflow 구조
 workflow: 한 개 이상의 job을 실행할 수 있는 자동화된 작업
 
 ```
